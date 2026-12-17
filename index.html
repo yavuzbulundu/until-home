@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Until Home</title>
+<meta name="claude:search" content="Until Home is a demo for the PetFinder.my AI Fur Good hackathon. Guess how long a shelter pet waited for adoption and compare your score with a small model that runs in the browser, make a simulated capped food pledge that lasts until a pet is adopted, and check a listing's adoption odds. A pet adoption guessing game and pledge simulator with photo cards and a wait timeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{ /* layout: one column, 880px; the wait timeline is the single bold element and is reused as buttons, chart and pledge gauge */
+  --paper:#eef2f4; --card:#ffffff; --ink:#14232d; --muted:#566873; --line:#cfd9de;
+  --bowl:#f2b632; --bowl-ink:#3d2c00; --home:#1f8a5b; --wait:#c2452d;
+  --display:"Bricolage Grotesque","Trebuchet MS",sans-serif; --body:"Atkinson Hyperlegible",Verdana,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#0f1a20;--card:#18262e;--ink:#e8eff2;--muted:#9db0ba;--line:#2c3f49;--bowl:#f2b632;--bowl-ink:#2b1f00;--home:#4fc08d;--wait:#f0836b;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#0f1a20;--card:#18262e;--ink:#e8eff2;--muted:#9db0ba;--line:#2c3f49;--bowl:#f2b632;--bowl-ink:#2b1f00;--home:#4fc08d;--wait:#f0836b;color-scheme:dark}
+*{box-sizing:border-box} html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:17px/1.5 var(--body)}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.08}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--bowl);outline-offset:2px}
+.wrap{max-width:880px;margin:0 auto;padding:20px 16px 56px;display:flex;flex-direction:column;gap:22px}
+.muted{color:var(--muted)} .small{font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{display:flex;flex-direction:column;gap:14px}
+.brand{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.brand h1{font-size:clamp(38px,8vw,64px);font-weight:800;letter-spacing:-.03em}
+.brand h1 i{font-style:normal;background:var(--bowl);color:var(--bowl-ink);padding:0 .14em;border-radius:.12em}
+.brand p{margin:0;max-width:38ch}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+nav a{font-family:var(--display);font-weight:800;text-decoration:none;color:var(--ink);padding:8px 14px;border:2px solid var(--ink);border-radius:999px}
+nav a[aria-current="page"]{background:var(--ink);color:var(--paper)}
+.demo{border-left:4px solid var(--bowl);padding:2px 0 2px 12px}
+</style>
+<header>
+  <div class="brand">
+    <h1>Until <i>Home</i></h1>
+    <p>Guess how long a shelter pet waits. Then feed the ones who wait longest, one bowl a day, until they are adopted.</p>
+  </div>
+  <nav aria-label="Sections">
+    <a href="#play" data-v="play">Play</a>
+    <a href="#pledge" data-v="pledge">Pledge a bowl</a>
+    <a href="#odds" data-v="odds">Check a listing</a>
+    <a href="#how" data-v="how">How it works</a>
+  </nav>
+  <p class="demo small muted">Demo build. Pets and photos come from the 2018 PetFinder.my adoption dataset, not from live listings. Payments and the sponsor are simulated.</p>
+</header>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:16px}
+.pet{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:18px}
+.pet img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;background:var(--line);display:block}
+.pet h2{font-size:34px;font-weight:800}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.facts span{border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:14px}
+.pet p{margin:0;max-width:60ch}
+.score{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;font-family:var(--display);font-weight:800}
+.score b{font-size:28px;font-variant-numeric:tabular-nums}
+@media (max-width:620px){.pet{grid-template-columns:1fr}.pet img{max-height:320px}}
+/* the wait timeline */
+.track{display:flex;gap:4px;align-items:stretch}
+.seg{flex:var(--w) 1 0;min-width:0;position:relative;border:2px solid var(--ink);background:var(--card);border-radius:8px;padding:10px 8px 8px;text-align:left;display:flex;flex-direction:column;gap:2px;overflow:hidden;min-height:92px}
+button.seg{cursor:pointer;transition:transform .12s} button.seg:hover{transform:translateY(-3px);background:var(--bowl);color:var(--bowl-ink)}
+.seg .fill{position:absolute;left:0;right:0;bottom:0;height:var(--h,0%);background:var(--line);transition:height .5s}
+.seg>*:not(.fill){position:relative}
+.seg .when{font-family:var(--display);font-weight:800;font-size:17px;line-height:1.1}
+.seg .days{font-size:13px;color:var(--muted)} button.seg:hover .days{color:inherit}
+.seg .pct{font-family:var(--display);font-weight:800;font-size:22px;font-variant-numeric:tabular-nums;margin-top:auto}
+.seg.truth{border-color:var(--home);box-shadow:inset 0 0 0 2px var(--home)} .seg.truth .fill{background:color-mix(in srgb,var(--home) 35%,var(--card))}
+.seg.truth.long{border-color:var(--wait);box-shadow:inset 0 0 0 2px var(--wait)} .seg.truth.long .fill{background:color-mix(in srgb,var(--wait) 30%,var(--card))}
+.tag{font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.btn{font-family:var(--display);font-weight:800;background:var(--ink);color:var(--paper);border:0;border-radius:999px;padding:10px 20px;cursor:pointer}
+.btn.alt{background:var(--bowl);color:var(--bowl-ink)}
+.sqs{display:inline-flex;gap:3px}.sq{width:14px;height:14px;border-radius:3px;border:1.5px solid var(--ink)}.sq.s0{background:var(--home)}.sq.s1{background:var(--bowl)}.sq.s2{background:var(--card)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+@media (max-width:520px){.track{flex-direction:column}.seg{min-height:0;flex-direction:row;align-items:baseline;gap:10px}.seg .pct{margin:0 0 0 auto}.seg .fill{height:100%;width:var(--h,0%);right:auto}}
+</style>
+<main id="view" class="card" aria-live="polite"><p class="muted">Loading pets…</p></main>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.mini{border:2px solid var(--line);border-radius:10px;background:var(--card);padding:8px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.mini[aria-pressed="true"]{border-color:var(--ink)}
+.mini img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;display:block}
+.mini b{font-family:var(--display);font-size:18px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:700}
+select,input,textarea{background:var(--card);border:1px solid var(--muted);border-radius:8px;padding:8px;font-weight:400;font-size:16px;width:100%}
+.sum{font-family:var(--display);font-weight:800;font-size:22px}
+.ledger{display:flex;flex-direction:column;gap:8px}
+.ledger>div{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+.tips{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.up{color:var(--home);font-weight:700}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px 28px}.how h3{margin-bottom:6px}.how p{margin:0}
+.cost{border-collapse:collapse;width:100%}.cost td{border-top:1px solid var(--line);padding:6px 8px 6px 0;vertical-align:top}.cost td:last-child{font-weight:700}.cost th{text-align:left;font-size:14px;padding:6px 8px 6px 0}.abl td:nth-child(n+2){font-variant-numeric:tabular-nums;font-weight:700}
+</style>
+<footer class="small muted">The odds come from a gradient-boosted model trained on 14,993 past listings and checked on rescuers it had never seen. The listing checker runs a 139 KB version of it in your browser, so this page needs no server.</footer>
+</div>
+
+<script>
+const LAB=["Within a week","Within a month","Within 3 months","Still waiting at 100 days"],DAYS=["day 0–7","day 8–30","day 31–90","100+"],W=[1.3,1.5,1.9,1.6],MID=[4,19,60,1e9];
+const BREEDS={dog:[[307,"Mixed Breed"],[141,"Labrador Retriever"],[205,"Shih Tzu"],[179,"Poodle"],[218,"Terrier"],[109,"Golden Retriever"],[103,"German Shepherd Dog"],[20,"Beagle"],[213,"Spitz"],[189,"Rottweiler"],[195,"Schnauzer"],[152,"Miniature Pinscher"]],cat:[[266,"Domestic Short Hair"],[265,"Domestic Medium Hair"],[299,"Tabby"],[264,"Domestic Long Hair"],[292,"Siamese"],[285,"Persian"],[254,"Calico"],[243,"American Shorthair"],[283,"Oriental Short Hair"],[247,"Bengal"],[306,"Tuxedo"],[303,"Tortoiseshell"]]};
+const STATES=[[41326,"Selangor"],[41401,"Kuala Lumpur"],[41327,"Pulau Pinang"],[41336,"Johor"],[41330,"Perak"],[41332,"Negeri Sembilan"],[41324,"Melaka"],[41325,"Kedah"],[41335,"Pahang"],[41361,"Terengganu"],[41345,"Sabah"],[41342,"Sarawak"],[41367,"Kelantan"],[41380,"Perlis"],[41415,"Labuan"]];
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const merge=p=>[p[0]+p[1],p[2],p[3],p[4]],bucket=y=>Math.max(0,y-1),argmax=a=>a.indexOf(Math.max(...a)),pct=v=>Math.round(v*100)+"%";
+let PETS=[],MODEL=null,S={};const today=()=>new Date().toISOString().slice(0,10);
+const fresh=()=>({order:[],i:0,guess:null,you:0,ai:0,marks:[],daily:true,copied:"",pick:null,rate:2,cap:60,pledges:[],form:{type:"dog",age:6,breed:307,sex:1,size:2,vacc:2,neut:2,fee:0,state:41326,photos:1,named:0,desc:"",listings:5}});
+
+function predict(x){const s=[0,0,0,0,0];MODEL.trees.forEach((t,i)=>{let n=t;while(Array.isArray(n)){const v=x[n[0]],th=n[1];n=(Array.isArray(th)?th.includes(v):v<=th)?n[2]:n[3]}s[i%5]+=n});const m=Math.max(...s),e=s.map(v=>Math.exp(v-m)),z=e.reduce((a,b)=>a+b,0);return e.map(v=>v/z)}
+function track(o){ // o: {odds, truth, guess, onPick}
+  return `<div class="track">${LAB.map((l,k)=>{const live=o.pick&&o.odds==null,cls=["seg",o.truth===k?"truth":"",o.truth===k&&k===3?"long":""].join(" ");
+    const tags=[o.truth===k?"What happened":"",o.guess===k?"Your guess":"",o.ai===k?"Model's pick":""].filter(Boolean).join(" · ");
+    const inner=`<span class="fill"></span><span class="when">${l}</span><span class="days">${DAYS[k]}</span>${tags?`<span class="tag">${tags}</span>`:""}${o.odds?`<span class="pct">${pct(o.odds[k])}</span>`:""}`;
+    return live?`<button class="${cls}" style="--w:${W[k]}" data-pick="${k}">${inner}</button>`:`<div class="${cls}" style="--w:${W[k]};--h:${o.odds?Math.round(o.odds[k]*100):0}%">${inner}</div>`}).join("")}</div>`}
+function petCard(p){return `<div class="pet"><img src="img/${p.id}.jpg" alt="${esc(p.name)}, ${p.type.toLowerCase()}"><div><h2>${esc(p.name)}</h2>
+  <div class="facts">${[p.type,p.age,p.breed,p.sex,p.color,p.size,"Vaccinated: "+p.vacc,"Neutered: "+p.neut,p.fee?"Fee RM"+p.fee:"No fee",p.state,p.photos+" photo"+(p.photos>1?"s":"")].map(f=>`<span>${esc(f)}</span>`).join("")}</div>
+  <p class="small">${esc(p.desc)}</p></div></div>`}
+
+function play(){
+  if(!S.order.length){let r=Math.random;if(S.daily){let h=2166136261;for(const c of today())h=Math.imul(h^c.charCodeAt(0),16777619);r=()=>{h|=0;h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+    const a=[...PETS.keys()];for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}S.order=a.slice(0,10);S.i=0;S.you=0;S.ai=0;S.guess=null;S.marks=[];S.copied=""}
+  const sq=S.marks.map(m=>`<i class="sq s${m}"></i>`).join("");
+  const head=`<div class="score"><span>You <b>${S.you}</b></span><span>Model <b>${S.ai}</b></span><span class="muted">${S.daily?"Daily round, "+today():"Extra round"} · ${S.i<10?`pet ${S.i+1} of 10`:"finished"}</span><span class="sqs" aria-hidden="true">${sq}</span></div>`;
+  if(S.i>=10){const v=S.you>S.ai?"You beat the model.":S.you===S.ai?"A tie with the model.":"The model won this round.";
+    return head+`<h2>${v}</h2><p>Three points for the exact answer, one for the neighbouring slot. Some pets in this round were still waiting after 100 days. A bowl a day keeps pets like them fed until someone comes.</p>${S.daily?`<p class="small muted" style="margin:0">Everyone gets the same ten pets today. A new round starts at midnight UTC.</p>`:""}<div class="row"><button class="btn" data-act="share">Copy my result</button><a class="btn alt" href="#pledge" style="text-decoration:none">Pledge a bowl</a><button class="btn" data-act="again">Play 10 more</button></div>${S.copied?`<label>Copied. You can also select it here<textarea readonly rows="3">${esc(S.copied)}</textarea></label>`:""}`}
+  const p=PETS[S.order[S.i]],m=merge(p.p),t=bucket(p.y),ai=argmax(m),done=S.guess!=null;
+  return head+petCard(p)+`<h3>${done?(S.guess===t?"Exactly right.":Math.abs(S.guess-t)===1?"Close, one slot off.":"Not this time."):"When was "+esc(p.name)+" adopted?"}</h3>`+
+    track(done?{odds:m,truth:t,guess:S.guess,ai}:{pick:true})+
+    (done?`<div class="row"><button class="btn" data-act="next">${S.i<9?"Next pet":"See result"}</button><span class="small muted">Percentages are the model's odds from the profile and photo, made without ever seeing this pet's outcome.</span></div>`:`<p class="small muted">Pick a slot on the timeline.</p>`)}
+
+function expDays(p,cap){const m=merge(p);return m.reduce((a,v,k)=>a+v*Math.min(MID[k],cap),0)}
+function pledge(){
+  const wait=PETS.filter(p=>p.y===4).sort((a,b)=>b.p[4]-a.p[4]);if(!S.pick||!wait.some(p=>p.id===S.pick))S.pick=wait[0].id;
+  const p=wait.find(q=>q.id===S.pick),m=merge(p.p),match=m[3]>=.5,e=Math.round(expDays(p.p,S.cap)),mx=S.cap*S.rate;
+  return `<h2>A bowl a day, until they are home</h2><p style="margin:0;max-width:62ch">Choose a pet. You pay a small amount for each day it waits, and the pledge stops the day it is adopted or when it reaches your cap. Pets that wait longest collect the most, without anyone having to decide who deserves it.</p>
+  <div class="grid">${wait.map(q=>`<button class="mini" data-pet="${q.id}" aria-pressed="${q.id===S.pick}"><img src="img/${q.id}.jpg" alt="" loading="lazy"><b>${esc(q.name)}</b><span class="small muted">${q.type}, ${q.age} · ${pct(q.p[4])} long-wait odds</span></button>`).join("")}</div>
+  <h3>${esc(p.name)}'s likely wait</h3>${track({odds:m})}
+  <div class="fields"><label>Per day<select id="rate">${[1,2,5].map(v=>`<option value="${v}" ${v===S.rate?"selected":""}>RM${v} (${v===1?"half a bowl":v===2?"one bowl":"bowl and care"})</option>`).join("")}</select></label>
+  <label>Stop after at most<select id="cap">${[30,60,100].map(v=>`<option value="${v}" ${v===S.cap?"selected":""}>${v} days</option>`).join("")}</select></label></div>
+  <p class="sum">Likely total about RM${e*S.rate}. Never more than RM${mx}.</p>
+  ${match?`<p class="small" style="margin:0"><b>Sponsor match:</b> Tailwag Pantry (a made-up sponsor for this demo) doubles pledges for pets with long-wait odds of 50% or more.</p>`:""}
+  <div class="row"><button class="btn alt" data-act="pledge">Pledge for ${esc(p.name)} (simulated)</button><span class="small muted">No card is asked for and nothing is charged.</span></div>
+  ${S.pledges.length?`<h3>Your pledges</h3><div class="ledger">${S.pledges.map((g,i)=>{const q=PETS.find(x=>x.id===g.id);return `<div><b>${esc(q.name)}</b><span>RM${g.rate}/day, cap ${g.cap} days${g.match?", matched":""}</span>${g.end==null?`<button class="btn" data-ff="${i}">Fast-forward (simulate)</button>`:`<span>${g.end<g.cap?`Adopted on day ${g.end}.`:`Cap reached on day ${g.cap}, still waiting.`} You paid RM${g.end*g.rate}${g.match?`, sponsor added RM${g.end*g.rate}`:""}.</span>`}</div>`}).join("")}</div><p class="small muted" style="margin:0">Fast-forward draws an outcome from the model's odds to show how a pledge closes. It is not a prediction for this pet.</p>`:""}`}
+
+function feats(f){const words=f.desc.trim()?f.desc.trim().split(/\s+/).length:0,mixed=f.breed===307?1:0;
+  return [f.type==="dog"?1:2,+f.age,+f.breed,mixed,+f.sex,1,1,+f.size,1,+f.vacc,+f.vacc,+f.neut,1,1,+f.fee,+f.state,0,+f.photos,+f.named,f.desc.length,words,+f.listings]}
+function odds(){
+  const f=S.form,x=feats(f),m=merge(predict(x)),soon=m[0]+m[1];
+  const tries=[["Add photos (up to 5)",v=>{v[17]=Math.max(v[17],5)}],["Give the pet a name",v=>{v[18]=1}],["Write about 70 words of description",v=>{if(v[20]<70){v[20]=70;v[19]=Math.max(v[19],400)}}],["Vaccinate and deworm",v=>{v[9]=1;v[10]=1}]]
+    .map(([t,fn])=>{const y=x.slice();fn(y);const n=merge(predict(y));return [t,(n[0]+n[1])-soon]}).filter(t=>t[1]>.005).sort((a,b)=>b[1]-a[1]);
+  const sel=(id,opts,v)=>`<select id="f-${id}">${opts.map(([a,b])=>`<option value="${a}" ${String(a)===String(v)?"selected":""}>${b}</option>`).join("")}</select>`,yn=[[1,"Yes"],[2,"No"],[3,"Not sure"]];
+  return `<h2>Check a listing before you post it</h2><p style="margin:0;max-width:62ch">For rescuers. Fill in the profile and the model shows the odds, plus the changes linked to faster adoptions in past listings.</p>
+  <div class="fields">
+  <label>Animal${sel("type",[["dog","Dog"],["cat","Cat"]],f.type)}</label>
+  <label>Age in months<input id="f-age" type="number" min="0" max="240" value="${f.age}"></label>
+  <label>Breed${sel("breed",BREEDS[f.type],f.breed)}</label>
+  <label>Sex${sel("sex",[[1,"Male"],[2,"Female"]],f.sex)}</label>
+  <label>Adult size${sel("size",[[1,"Small"],[2,"Medium"],[3,"Large"]],f.size)}</label>
+  <label>Vaccinated and dewormed${sel("vacc",yn,f.vacc)}</label>
+  <label>Neutered${sel("neut",yn,f.neut)}</label>
+  <label>Adoption fee (RM)<input id="f-fee" type="number" min="0" max="3000" value="${f.fee}"></label>
+  <label>State${sel("state",STATES,f.state)}</label>
+  <label>Photos<input id="f-photos" type="number" min="0" max="30" value="${f.photos}"></label>
+  <label>Has a name${sel("named",[[1,"Yes"],[0,"Not yet"]],f.named)}</label>
+  <label>Your past listings<input id="f-listings" type="number" min="1" max="500" value="${f.listings}"></label>
+  </div>
+  <label>Description<textarea id="f-desc" rows="3" placeholder="Temperament, health, how the pet was found…">${esc(f.desc)}</textarea></label>
+  <div id="oddsout"><h3>Odds for this listing</h3>${track({odds:m})}
+  ${tries.length?`<h3 style="margin-top:14px">What tends to help</h3><ul class="tips">${tries.map(t=>`<li>${t[0]}: <span class="up">+${Math.round(t[1]*100)} points</span> on adoption within a month</li>`).join("")}</ul>`:`<p class="small muted">This listing already covers the basics the model looks at.</p>`}
+  <p class="small muted">These are patterns in past listings, not promises. Photo quality and the pet's story matter too, and this model reads neither.</p></div>`}
+
+function how(){return `<h2>How it works</h2>
+  <div class="how"><div><h3>The idea</h3><p>Donations usually go to the cutest photo. Here a donor pays per day of waiting, so money follows need on its own: a kitten adopted in four days collects four bowls, an adult dog still waiting on day 60 collects sixty. The cap keeps every pledge affordable, and the model tells the donor the likely total before they commit.</p></div>
+  <div><h3>The model</h3><p>A gradient-boosted model reads 22 profile fields and gives odds for each wait slot. It was checked on rescuers it had never seen: it picks the right one of five speed classes 40% of the time against 27% for always guessing the most common class, and its stated odds match what happened to within about one percentage point.</p><table class="cost abl"><tr><th>Model input</th><th>Right class</th><th>Rank agreement (QWK)</th></tr><tr><td>Profile only (runs in your browser)</td><td>40.3%</td><td>0.34</td></tr><tr><td>Profile + first photo</td><td>41.9%</td><td>0.39</td></tr><tr><td>Profile + description</td><td>40.1%</td><td>0.34</td></tr><tr><td>Profile + photo + description</td><td>41.7%</td><td>0.39</td></tr></table><p class="small muted" style="margin-top:6px">The photo adds real signal and the description adds almost none, so the odds on the Play and Pledge pages use the photo-aware model. Its scores are computed once per listing in a free notebook, about two minutes for all 14,993 photos.</p></div>
+  <div><h3>What it costs to run</h3><table class="cost"><tr><td>Hosting</td><td>Static files, 1.6 MB in total</td></tr><tr><td>Model</td><td>139 KB, runs in the visitor's browser</td></tr><tr><td>Servers, databases, AI API calls</td><td>None</td></tr><tr><td>Training and photo scoring</td><td>Under 4 minutes on a free notebook</td></tr></table></div>
+  <div><h3>What is simulated in this demo</h3><p>Pledges, the checkout and the sponsor. The pets are real listings from 2018 whose outcomes are known, which is what makes the game scoreable. A live version would list pets waiting today and close each pledge when the rescuer marks the adoption.</p></div></div>`}
+const VIEWS={play,pledge,odds,how};
+function render(keep){const v=VIEWS[location.hash.slice(1)]?location.hash.slice(1):"play";
+  document.querySelectorAll("nav a").forEach(a=>a.dataset.v===v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
+  if(keep&&v==="odds"&&$("#oddsout")){const d=document.createElement("div");d.innerHTML=odds();$("#oddsout").replaceWith(d.querySelector("#oddsout"));return}
+  $("#view").innerHTML=VIEWS[v]()}
+$("#view").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.pick!=null){const p=PETS[S.order[S.i]],t=bucket(p.y),g=+b.dataset.pick,ai=argmax(merge(p.p)),pts=d=>d===0?3:d===1?1:0;S.guess=g;S.marks.push(Math.min(2,Math.abs(g-t)));S.you+=pts(Math.abs(g-t));S.ai+=pts(Math.abs(ai-t))}
+  else if(b.dataset.act==="next"){S.i++;S.guess=null}
+  else if(b.dataset.act==="again"){S.order=[];S.daily=false}
+  else if(b.dataset.act==="share"){S.copied=`Until Home ${S.daily?today():"extra round"}: me ${S.you}, model ${S.ai}\n${S.marks.map(m=>["🟩","🟨","⬜"][m]).join("")}\nGuess how long shelter pets wait.`;try{navigator.clipboard.writeText(S.copied).catch(()=>{})}catch(e){}}
+  else if(b.dataset.pet){S.pick=b.dataset.pet}
+  else if(b.dataset.act==="pledge"){const p=PETS.find(q=>q.id===S.pick);S.pledges.unshift({id:p.id,rate:S.rate,cap:S.cap,match:merge(p.p)[3]>=.5,end:null})}
+  else if(b.dataset.ff!=null){const g=S.pledges[+b.dataset.ff],m=merge(PETS.find(q=>q.id===g.id).p);let r=Math.random(),k=0;while(k<3&&r>m[k]){r-=m[k];k++}
+    const rng=[[1,7],[8,30],[31,90]][k],day=k===3?g.cap:rng[0]+Math.floor(Math.random()*(rng[1]-rng[0]+1));g.end=Math.min(day,g.cap)}
+  render()});
+$("#view").addEventListener("input",e=>{const id=e.target.id;if(id==="rate"||id==="cap"){S[id]=+e.target.value;render();return}
+  if(!id.startsWith("f-"))return;const k=id.slice(2),f=S.form;f[k]=k==="desc"||k==="type"?e.target.value:+e.target.value||0;
+  if(k==="type"){f.breed=BREEDS[f.type][0][0];render();return}render(true)});
+addEventListener("hashchange",()=>render());
+async function start(saved){S=Object.assign(fresh(),saved&&saved.form?saved:{});
+  try{[PETS,MODEL]=await Promise.all([fetch("pets.json").then(r=>r.json()),fetch("model.json").then(r=>r.json())]);render()}
+  catch(err){$("#view").innerHTML='<p>The pet data did not load. Reload the page to try again.</p>'}}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
