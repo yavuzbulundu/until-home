@@ -78,6 +78,7 @@ button.seg{cursor:pointer;transition:transform .12s} button.seg:hover{transform:
 .tag{font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
 .btn{font-family:var(--display);font-weight:800;background:var(--ink);color:var(--paper);border:0;border-radius:999px;padding:10px 20px;cursor:pointer}
 .btn.alt{background:var(--bowl);color:var(--bowl-ink)}
+.verd{margin:0;padding:10px 14px;border-radius:10px;border:2px solid var(--line);max-width:62ch}.verd.ok{border-color:var(--home)}.verd.no{border-color:var(--wait)}
 .sqs{display:inline-flex;gap:3px}.sq{width:14px;height:14px;border-radius:3px;border:1.5px solid var(--ink)}.sq.s0{background:var(--home)}.sq.s1{background:var(--bowl)}.sq.s2{background:var(--card)}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 @media (max-width:520px){.track{flex-direction:column}.seg{min-height:0;flex-direction:row;align-items:baseline;gap:10px}.seg .pct{margin:0 0 0 auto}.seg .fill{height:100%;width:var(--h,0%);right:auto}}
@@ -111,7 +112,7 @@ const STATES=[[41326,"Selangor"],[41401,"Kuala Lumpur"],[41327,"Pulau Pinang"],[
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const merge=p=>[p[0]+p[1],p[2],p[3],p[4]],bucket=y=>Math.max(0,y-1),argmax=a=>a.indexOf(Math.max(...a)),pct=v=>Math.round(v*100)+"%";
 let PETS=[],MODEL=null,S={};const today=()=>new Date().toISOString().slice(0,10);
-const fresh=()=>({order:[],i:0,guess:null,you:0,ai:0,marks:[],daily:true,copied:"",pick:null,rate:2,cap:60,pledges:[],form:{type:"dog",age:6,breed:307,sex:1,size:2,vacc:2,neut:2,fee:0,state:41326,photos:1,named:0,desc:"",listings:5}});
+const fresh=()=>({order:[],i:0,guess:null,you:0,ai:0,marks:[],picks:[],times:[],shown:0,verdict:null,daily:true,copied:"",pick:null,rate:2,cap:60,pledges:[],form:{type:"dog",age:6,breed:307,sex:1,size:2,vacc:2,neut:2,fee:0,state:41326,photos:1,named:0,desc:"",listings:5}});
 
 function predict(x){const s=[0,0,0,0,0];MODEL.trees.forEach((t,i)=>{let n=t;while(Array.isArray(n)){const v=x[n[0]],th=n[1];n=(Array.isArray(th)?th.includes(v):v<=th)?n[2]:n[3]}s[i%5]+=n});const m=Math.max(...s),e=s.map(v=>Math.exp(v-m)),z=e.reduce((a,b)=>a+b,0);return e.map(v=>v/z)}
 function track(o){ // o: {odds, truth, guess, onPick}
@@ -125,16 +126,26 @@ function petCard(p){return `<div class="pet"><img src="img/${p.id}.jpg" alt="${e
 
 function play(){
   if(!S.order.length){let r=Math.random;if(S.daily){let h=2166136261;for(const c of today())h=Math.imul(h^c.charCodeAt(0),16777619);r=()=>{h|=0;h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-    const a=[...PETS.keys()];for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}S.order=a.slice(0,10);S.i=0;S.you=0;S.ai=0;S.guess=null;S.marks=[];S.copied=""}
+    const a=[...PETS.keys()];for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}S.order=a.slice(0,10);S.i=0;S.you=0;S.ai=0;S.guess=null;S.marks=[];S.picks=[];S.times=[];S.verdict=null;S.shown=Date.now();S.copied=""}
   const sq=S.marks.map(m=>`<i class="sq s${m}"></i>`).join("");
   const head=`<div class="score"><span>You <b>${S.you}</b></span><span>Model <b>${S.ai}</b></span><span class="muted">${S.daily?"Daily round, "+today():"Extra round"} · ${S.i<10?`pet ${S.i+1} of 10`:"finished"}</span><span class="sqs" aria-hidden="true">${sq}</span></div>`;
   if(S.i>=10){const v=S.you>S.ai?"You beat the model.":S.you===S.ai?"A tie with the model.":"The model won this round.";
-    return head+`<h2>${v}</h2><p>Three points for the exact answer, one for the neighbouring slot. Some pets in this round were still waiting after 100 days. A bowl a day keeps pets like them fed until someone comes.</p>${S.daily?`<p class="small muted" style="margin:0">Everyone gets the same ten pets today. A new round starts at midnight UTC.</p>`:""}<div class="row"><button class="btn" data-act="share">Copy my result</button><a class="btn alt" href="#pledge" style="text-decoration:none">Pledge a bowl</a><button class="btn" data-act="again">Play 10 more</button></div>${S.copied?`<label>Copied. You can also select it here<textarea readonly rows="3">${esc(S.copied)}</textarea></label>`:""}`}
+    return head+`<h2>${v}</h2><p>Three points for the exact answer, one for the neighbouring slot. Some pets in this round were still waiting after 100 days. A bowl a day keeps pets like them fed until someone comes.</p>${S.verdict?(S.verdict.ok?`<p class="verd ok"><b>Round verified.</b> Tailwag Pantry (a made-up sponsor) adds one RM2 bowl for ${esc(S.verdict.pet)}, today's longest waiter. You have earned ${S.verdict.bowls} sponsored bowl${S.verdict.bowls>1?"s":""} so far. Simulated in this demo.</p>`:`<p class="verd no">${S.verdict.why}</p>`):""}${S.daily?`<p class="small muted" style="margin:0">Everyone gets the same ten pets today. A new round starts at midnight UTC.</p>`:""}<div class="row"><button class="btn" data-act="share">Copy my result</button><a class="btn alt" href="#pledge" style="text-decoration:none">Pledge a bowl</a><button class="btn" data-act="again">Play 10 more</button></div>${S.copied?`<label>Copied. You can also select it here<textarea readonly rows="3">${esc(S.copied)}</textarea></label>`:""}`}
   const p=PETS[S.order[S.i]],m=merge(p.p),t=bucket(p.y),ai=argmax(m),done=S.guess!=null;
   return head+petCard(p)+`<h3>${done?(S.guess===t?"Exactly right.":Math.abs(S.guess-t)===1?"Close, one slot off.":"Not this time."):"When was "+esc(p.name)+" adopted?"}</h3>`+
     track(done?{odds:m,truth:t,guess:S.guess,ai}:{pick:true})+
     (done?`<div class="row"><button class="btn" data-act="next">${S.i<9?"Next pet":"See result"}</button><span class="small muted">Percentages are the model's odds from the profile and photo, made without ever seeing this pet's outcome.</span></div>`:`<p class="small muted">Pick a slot on the timeline.</p>`)}
 
+const MIN_MS=1500;
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+function verify(){
+  if(!S.daily)return{ok:false,why:"Extra rounds are for practice. Only the daily round earns a sponsored bowl."};
+  if(store("uh-counted")===today())return{ok:false,why:"Today's round has already been counted from this browser. Come back tomorrow."};
+  const t=S.times.slice().sort((a,b)=>a-b),med=t.length?t[Math.floor(t.length/2)]:0;
+  if(t.length<10||med<MIN_MS)return{ok:false,why:"This round was answered too fast to count (under 1.5 seconds a pet), so no bowl was added."};
+  if(new Set(S.picks).size===1)return{ok:false,why:"Every answer was the same slot, so this round was not counted."};
+  const w=PETS.filter(p=>p.y===4).sort((a,b)=>b.p[4]-a.p[4])[0];store("uh-counted",today());store("uh-bowls",String((+store("uh-bowls")||0)+1));
+  return{ok:true,pet:w.name,bowls:+store("uh-bowls")||1}}
 function expDays(p,cap){const m=merge(p);return m.reduce((a,v,k)=>a+v*Math.min(MID[k],cap),0)}
 function pledge(){
   const wait=PETS.filter(p=>p.y===4).sort((a,b)=>b.p[4]-a.p[4]);if(!S.pick||!wait.some(p=>p.id===S.pick))S.pick=wait[0].id;
@@ -180,6 +191,7 @@ function how(){return `<h2>How it works</h2>
   <div class="how"><div><h3>The idea</h3><p>Donations usually go to the cutest photo. Here a donor pays per day of waiting, so money follows need on its own: a kitten adopted in four days collects four bowls, an adult dog still waiting on day 60 collects sixty. The cap keeps every pledge affordable, and the model tells the donor the likely total before they commit.</p></div>
   <div><h3>The model</h3><p>A gradient-boosted model reads 22 profile fields and gives odds for each wait slot. It was checked on rescuers it had never seen: it picks the right one of five speed classes 40% of the time against 27% for always guessing the most common class, and its stated odds match what happened to within about one percentage point.</p><table class="cost abl"><tr><th>Model input</th><th>Right class</th><th>Rank agreement (QWK)</th></tr><tr><td>Profile only (runs in your browser)</td><td>40.3%</td><td>0.34</td></tr><tr><td>Profile + first photo</td><td>41.9%</td><td>0.39</td></tr><tr><td>Profile + description</td><td>40.1%</td><td>0.34</td></tr><tr><td>Profile + photo + description</td><td>41.7%</td><td>0.39</td></tr></table><p class="small muted" style="margin-top:6px">The photo adds real signal and the description adds almost none, so the odds on the Play and Pledge pages use the photo-aware model. Its scores are computed once per listing in a free notebook, about two minutes for all 14,993 photos.</p></div>
   <div><h3>What it costs to run</h3><table class="cost"><tr><td>Hosting</td><td>Static files, 1.6 MB in total</td></tr><tr><td>Model</td><td>139 KB, runs in the visitor's browser</td></tr><tr><td>Servers, databases, AI API calls</td><td>None</td></tr><tr><td>Training and photo scoring</td><td>Under 4 minutes on a free notebook</td></tr></table></div>
+  <div><h3>Keeping it fair</h3><p>A sponsor pays one bowl for each verified daily round, and the bowl always goes to the pet the model ranks as the longest waiter. Players cannot choose where it goes, and the sponsor sets a fixed daily budget, so fake rounds cannot take money out or steer it. A round counts once per browser per day, only if it took at least 1.5 seconds a pet and the answers vary. A live version would add PetFinder.my sign-in and server-side rate limits.</p></div>
   <div><h3>What is simulated in this demo</h3><p>Pledges, the checkout and the sponsor. The pets are real listings from 2018 whose outcomes are known, which is what makes the game scoreable. A live version would list pets waiting today and close each pledge when the rescuer marks the adoption.</p></div></div>`}
 const VIEWS={play,pledge,odds,how};
 function render(keep){const v=VIEWS[location.hash.slice(1)]?location.hash.slice(1):"play";
@@ -187,8 +199,8 @@ function render(keep){const v=VIEWS[location.hash.slice(1)]?location.hash.slice(
   if(keep&&v==="odds"&&$("#oddsout")){const d=document.createElement("div");d.innerHTML=odds();$("#oddsout").replaceWith(d.querySelector("#oddsout"));return}
   $("#view").innerHTML=VIEWS[v]()}
 $("#view").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
-  if(b.dataset.pick!=null){const p=PETS[S.order[S.i]],t=bucket(p.y),g=+b.dataset.pick,ai=argmax(merge(p.p)),pts=d=>d===0?3:d===1?1:0;S.guess=g;S.marks.push(Math.min(2,Math.abs(g-t)));S.you+=pts(Math.abs(g-t));S.ai+=pts(Math.abs(ai-t))}
-  else if(b.dataset.act==="next"){S.i++;S.guess=null}
+  if(b.dataset.pick!=null){const p=PETS[S.order[S.i]],t=bucket(p.y),g=+b.dataset.pick,ai=argmax(merge(p.p)),pts=d=>d===0?3:d===1?1:0;S.guess=g;S.picks.push(g);S.times.push(Date.now()-(S.shown||Date.now()));S.marks.push(Math.min(2,Math.abs(g-t)));S.you+=pts(Math.abs(g-t));S.ai+=pts(Math.abs(ai-t))}
+  else if(b.dataset.act==="next"){S.i++;S.guess=null;S.shown=Date.now();if(S.i>=10&&!S.verdict)S.verdict=verify()}
   else if(b.dataset.act==="again"){S.order=[];S.daily=false}
   else if(b.dataset.act==="share"){S.copied=`Until Home ${S.daily?today():"extra round"}: me ${S.you}, model ${S.ai}\n${S.marks.map(m=>["🟩","🟨","⬜"][m]).join("")}\nGuess how long shelter pets wait.`;try{navigator.clipboard.writeText(S.copied).catch(()=>{})}catch(e){}}
   else if(b.dataset.pet){S.pick=b.dataset.pet}
